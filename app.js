@@ -296,16 +296,16 @@ window.onAndroidRadioData = function(data) {
     const activeEnb = data.enb && data.enb > 0 ? String(data.enb) : "";
     
     // Szuka dopasowanej stacji BT w pobliżu, aby wyświetlić jej nazwę/numer BT na złotym pasku
-    let matchedBt = activeEnb ? `BT${activeEnb}` : "";
+        let matchedBt = activeEnb ? `eNB: ${activeEnb}` : "";
     markerElements.forEach(item => {
         const stationCode = (item.data.btId || "").replace(/\D/g, "");
         const opHeader = item.el.querySelector('.bts-op');
         if (activeEnb && stationCode && activeEnb === stationCode) {
-            matchedBt = item.data.btId || `BT${activeEnb}`;
+            matchedBt = `${item.data.btId} (eNB: ${activeEnb})`;
             item.el.style.borderColor = "#ffd700";
             item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
             opHeader.style.color = "#ffd700";
-            opHeader.textContent = `Plus ${matchedBt} [POŁĄCZONO]`;
+            opHeader.textContent = `Plus ${item.data.btId} [POŁĄCZONO]`;
         } else {
             item.el.style.borderColor = "#009900";
             item.el.style.boxShadow = "none";
