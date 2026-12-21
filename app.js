@@ -107,17 +107,23 @@ startBtn.addEventListener('click', async () => {
         return;
     }
 
+    let autoFetched = false;
     if ("geolocation" in navigator) {
         navigator.geolocation.watchPosition(pos => {
             userLat = pos.coords.latitude;
             userLon = pos.coords.longitude;
             const acc = Math.round(pos.coords.accuracy);
             gpsEl.textContent = `${userLat.toFixed(4)}, ${userLon.toFixed(4)} (±${acc}m)`;
-            statusEl.textContent = "Aktywny (tylko Plus 5 km)";
+            statusEl.textContent = "Aktywny (Baza UKE 5 km)";
+            if (!autoFetched) {
+                autoFetched = true;
+                updateBtsBtn.click();
+            }
         }, err => {
             statusEl.textContent = "Błąd GPS: " + err.message;
         }, { enableHighAccuracy: true, maximumAge: 0 });
     }
+
 
     startSensors();
     requestAnimationFrame(renderLoop);
