@@ -372,8 +372,10 @@ window.onAndroidRadioData = function(data) {
     const mod = estimateModulation(data);
     const modText = mod ? ` | ${mod}` : '';
     const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi}` : '';
-    radioHud.textContent = `${bandLabel}${idText}${modText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
+    const pciText = (data.pci !== undefined && data.pci !== 2147483647 && data.pci >= 0) ? ` | PCI: ${data.pci}` : '';
+radioHud.textContent = `${bandLabel}${pciText}${idText}${modText} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
 };
+
 function estimateModulation(data) {
     if (data.cqi !== undefined && data.cqi >= 0 && data.cqi <= 15) {
         if (data.cqi >= 12) return "~256QAM (CQI:" + data.cqi + ")";
@@ -390,4 +392,5 @@ function estimateModulation(data) {
     }
     return "";
 }
+
 
