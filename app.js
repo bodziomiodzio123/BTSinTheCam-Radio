@@ -10,7 +10,9 @@ let startTime = 0;
 const BUFFER_SIZE = 20;
 const SMOOTH_FACTOR = 0.04;
 const LOCK_THRESHOLD = 4.0;
-const MAX_DIST_KM = 5.0, FOV = 65;
+let maxDistKm = 5.0;
+let fetchedRadiusKm = 5.0;
+const FOV = 65;
 let markerElements = [];
 
 const startBtn = document.getElementById('start-btn');
@@ -28,20 +30,41 @@ calibBar.innerHTML = `
     <div style="margin-bottom:6px;">
         Korekta: <strong id="offset-val">0°</strong>
         <button id="reset-buf-btn" style="margin-left:6px;padding:4px 8px;background:#007bff;color:#fff;border:none;border-radius:4px;">Kompas</button>
-        <button id="update-bts-btn" style="margin-left:6px;padding:4px 8px;background:#009900;color:#fff;border:none;border-radius:4px;font-weight:bold;">Plus 5 km (GPS)</button>
+        <button id="update-bts-btn" style="margin-left:6px;padding:4px 8px;background:#009900;color:#fff;border:none;border-radius:4px;font-weight:bold;">Pobierz (GPS)</button>
     </div>
-    <input type="range" id="offset-slider" min="-180" max="180" value="0" style="width:90%;">
+    <input type="range" id="offset-slider" min="-180" max="180" value="0" style="width:90%;margin-bottom:6px;">
+    <div style="margin-bottom:4px;">
+        Zasięg stacji: <strong id="radius-val">5 km</strong>
+    </div>
+    <input type="range" id="radius-slider" min="2" max="10" step="1" value="5" style="width:90%;">
 `;
 document.body.appendChild(calibBar);
 
 const offsetSlider = document.getElementById('offset-slider');
 const offsetVal = document.getElementById('offset-val');
+const radiusSlider = document.getElementById('radius-slider');
+const radiusVal = document.getElementById('radius-val');
 const resetBufBtn = document.getElementById('reset-buf-btn');
 const updateBtsBtn = document.getElementById('update-bts-btn');
 
 offsetSlider.addEventListener('input', (e) => {
     manualOffset = parseInt(e.target.value, 10);
     offsetVal.textContent = `${manualOffset > 0 ? '+' : ''}${manualOffset}°`;
+});
+
+let radiusFetchTimer = null;
+radiusSlider.addEventListener('input', (e) => {
+    maxDistKm = parseFloat(e.target.value);
+    radiusVal.textContent = `${maxDistKm} km`;
+    const hudLabel = document.getElementById('count')?.parentElement;
+    if (hudLabel) {
+        hudLabel.innerHTML = `<strong>GPS:</strong> <span id="gps">${gpsEl.textContent}</span> | <strong>Stacje do ${maxDistKm} km:</strong> <span id="count">${countEl.textContent}</span>`;
+    }
+    // Jeśli zwiększono zasięg ponad to, co pobrano z Workera, pobieramy większy promień po 0.5s
+    if (maxDistKm > fetchedRadiusKm && userLat !== null) {
+        clearTimeout(radiusFetchTimer);
+        radiusFetchTimer = setTimeout(() => updateBtsBtn.click(), 500);
+    }
 });
 
 resetBufBtn.addEventListener('click', () => {
@@ -56,22 +79,25 @@ updateBtsBtn.addEventListener('click', async () => {
         statusEl.textContent = "Poczekaj na złapanie sygnału GPS!";
         return;
     }
+    const reqRadius = maxDistKm;
     updateBtsBtn.textContent = "Pobieranie...";
     try {
-        const res = await fetch(`${WORKER_URL}?lat=${userLat}&lon=${userLon}&r=5`);
+        const res = await fetch(`${WORKER_URL}?lat=${userLat}&lon=${userLon}&r=${reqRadius}`);
         const newStations = await res.json();
         if (Array.isArray(newStations) && newStations.length > 0) {
             window.btsDatabase = newStations;
+            fetchedRadiusKm = reqRadius;
             initMarkers();
-            statusEl.textContent = `Pobrano ${newStations.length} stacji Plus!`;
+            statusEl.textContent = `Pobrano ${newStations.length} stacji Plus (${reqRadius} km)!`;
         } else {
-            statusEl.textContent = "Brak stacji Plus w promieniu 5 km.";
+            statusEl.textContent = `Brak stacji Plus w promieniu ${reqRadius} km.`;
         }
     } catch (e) {
         statusEl.textContent = "Błąd połączenia z Workerem.";
     }
-    updateBtsBtn.textContent = "Plus 5 km (GPS)";
+    updateBtsBtn.textContent = "Pobierz (GPS)";
 });
+
 
 function initMarkers() {
     const db = window.btsDatabase || (typeof btsDatabase !== 'undefined' ? btsDatabase : []);
@@ -113,7 +139,7 @@ startBtn.addEventListener('click', async () => {
             userLat = pos.coords.latitude;
             userLon = pos.coords.longitude;
             const acc = Math.round(pos.coords.accuracy);
-            gpsEl.textContent = `${userLat.toFixed(4)}, ${userLon.toFixed(4)} (±${acc}m)`;
+            document.getElementById('gps').textContent = `${userLat.toFixed(4)}, ${userLon.toFixed(4)} (±${acc}m)`;
             statusEl.textContent = "Aktywny (Baza UKE 5 km)";
             if (!autoFetched) {
                 autoFetched = true;
@@ -235,7 +261,7 @@ function renderLoop() {
 
             markerElements.forEach(item => {
                 const dist = getDistance(userLat, userLon, item.data.lat, item.data.lon);
-                if (dist <= MAX_DIST_KM) {
+                if (dist <= maxDistKm) {
                     count++;
                     const bearing = getBearing(userLat, userLon, item.data.lat, item.data.lon);
                     const diff = angleDiff(bearing, finalHeading);
@@ -249,7 +275,7 @@ function renderLoop() {
                         let stackIndex = visibleBearings.filter(b => Math.abs(b - bearing) < 4).length;
                         visibleBearings.push(bearing);
                         const xPx = (0.5 + (diff / FOV)) * screenW;
-                        const baseYPx = (0.46 - (dist / MAX_DIST_KM) * 0.12) * screenH;
+                        const baseYPx = (0.46 - (dist / maxDistKm) * 0.12) * screenH;
                         const yPx = baseYPx + (stackIndex * 68);
 
                         item.distEl.textContent = `${dist.toFixed(2)} km (${Math.round(bearing)}°)`;
@@ -264,7 +290,7 @@ function renderLoop() {
                     item.el.style.opacity = '0';
                 }
             });
-            countEl.textContent = count;
+            document.getElementById('count').textContent = count;
         }
     }
 
