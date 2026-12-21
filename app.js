@@ -243,7 +243,7 @@ function renderLoop() {
                         let stackIndex = visibleBearings.filter(b => Math.abs(b - bearing) < 4).length;
                         visibleBearings.push(bearing);
                         const xPx = (0.5 + (diff / FOV)) * screenW;
-                        const baseYPx = (0.32 - (dist / MAX_DIST_KM) * 0.12) * screenH;
+                        const baseYPx = (0.46 - (dist / MAX_DIST_KM) * 0.12) * screenH;
                         const yPx = baseYPx + (stackIndex * 68);
 
                         item.distEl.textContent = `${dist.toFixed(2)} km (${Math.round(bearing)}°)`;
@@ -269,21 +269,43 @@ radioHud.style.cssText = 'margin-top:6px;padding-top:6px;border-top:1px solid #5
 radioHud.textContent = 'Modem: Oczekiwanie na dane z Androida...';
 document.getElementById('hud').appendChild(radioHud);
 
+function getBandName(data) {
+    if (data.tech && data.tech.includes("LTE") && data.earfcn && data.earfcn > 0) {
+        const e = data.earfcn;
+        if (e >= 0 && e <= 599) return "LTE2100";
+        if (e >= 1200 && e <= 1949) return "LTE1800";
+        if (e >= 2750 && e <= 3449) return "LTE2600";
+        if (e >= 3450 && e <= 3799) return "LTE900";
+        if (e >= 6150 && e <= 6449) return "LTE800";
+        if (e >= 37750 && e <= 38249) return "LTE2600 TDD";
+        return `LTE (CH:${e})`;
+    }
+    if (data.tech && data.tech.includes("5G") && data.nrarfcn && data.nrarfcn > 0) {
+        const n = data.nrarfcn;
+        if (n >= 499200 && n <= 537999) return "5G N41 (2600)";
+        if (n >= 422000 && n <= 434000) return "5G N1 (2100)";
+        if (n >= 620000 && n <= 680000) return "5G N78 (3500)";
+        return `5G (CH:${n})`;
+    }
+    return data.tech || "";
+}
+
 window.onAndroidRadioData = function(data) {
     if (!data || !data.tech) return;
-    const enbText = data.enb && data.enb > 0 ? ` | eNB: ${data.enb}` : '';
-    const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi} dBm` : '';
-    radioHud.textContent = `${data.tech}${enbText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
-
-    const activeEnb = data.enb ? String(data.enb) : "";
+    const bandLabel = getBandName(data);
+    const activeEnb = data.enb && data.enb > 0 ? String(data.enb) : "";
+    
+    // Szuka dopasowanej stacji BT w pobliżu, aby wyświetlić jej nazwę/numer BT na złotym pasku
+    let matchedBt = activeEnb ? `BT${activeEnb}` : "";
     markerElements.forEach(item => {
         const stationCode = (item.data.btId || "").replace(/\D/g, "");
         const opHeader = item.el.querySelector('.bts-op');
         if (activeEnb && stationCode && activeEnb === stationCode) {
+            matchedBt = item.data.btId || `BT${activeEnb}`;
             item.el.style.borderColor = "#ffd700";
             item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
             opHeader.style.color = "#ffd700";
-            opHeader.textContent = `Plus ${item.data.btId} [POŁĄCZONO]`;
+            opHeader.textContent = `Plus ${matchedBt} [POŁĄCZONO]`;
         } else {
             item.el.style.borderColor = "#009900";
             item.el.style.boxShadow = "none";
@@ -291,5 +313,9 @@ window.onAndroidRadioData = function(data) {
             opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''}`;
         }
     });
+
+    const btText = matchedBt ? ` | ${matchedBt}` : '';
+    const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi}` : '';
+    radioHud.textContent = `${bandLabel}${btText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
 };
 
