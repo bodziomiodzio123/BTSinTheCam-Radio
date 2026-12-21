@@ -264,3 +264,32 @@ function renderLoop() {
 
     requestAnimationFrame(renderLoop);
 }
+const radioHud = document.createElement('div');
+radioHud.style.cssText = 'margin-top:6px;padding-top:6px;border-top:1px solid #555;color:#ffd700;font-weight:bold;font-size:12px;';
+radioHud.textContent = 'Modem: Oczekiwanie na dane z Androida...';
+document.getElementById('hud').appendChild(radioHud);
+
+window.onAndroidRadioData = function(data) {
+    if (!data || !data.tech) return;
+    const enbText = data.enb && data.enb > 0 ? ` | eNB: ${data.enb}` : '';
+    const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi} dBm` : '';
+    radioHud.textContent = `${data.tech}${enbText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
+
+    const activeEnb = data.enb ? String(data.enb) : "";
+    markerElements.forEach(item => {
+        const stationCode = (item.data.btId || "").replace(/\D/g, "");
+        const opHeader = item.el.querySelector('.bts-op');
+        if (activeEnb && stationCode && activeEnb === stationCode) {
+            item.el.style.borderColor = "#ffd700";
+            item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
+            opHeader.style.color = "#ffd700";
+            opHeader.textContent = `Plus ${item.data.btId} [POŁĄCZONO]`;
+        } else {
+            item.el.style.borderColor = "#009900";
+            item.el.style.boxShadow = "none";
+            opHeader.style.color = "#4dff4d";
+            opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''}`;
+        }
+    });
+};
+
