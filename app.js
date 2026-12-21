@@ -290,23 +290,84 @@ function getBandName(data) {
     return data.tech || "";
 }
 
-const enbToBtCache = {};
+const enbToCellCache = {};
 const pendingEnbLookups = new Set();
 
-async function resolveBtFromEnb(enb) {
-    if (!enb || enbToBtCache[enb] !== undefined || pendingEnbLookups.has(enb)) return;
+async function resolveCellFromEnb(enb) {
+    if (!enb || enbToCellCache[enb] !== undefined || pendingEnbLookups.has(enb)) return;
     pendingEnbLookups.add(enb);
     try {
         const res = await fetch(`${WORKER_URL}?enb=${enb}`);
         const json = await res.json();
-        enbToBtCache[enb] = json.btId || null;
+        enbToCellCache[enb] = json || null;
     } catch (e) {
-        enbToBtCache[enb] = null;
+        enbToCellCache[enb] = null;
     } finally {
         pendingEnbLookups.delete(enb);
     }
 }
 
+window.onAndroidRadioData = function(data) {
+    if (!data || !data.tech) return;
+    const bandLabel = getBandName(data);
+    const activeEnb = data.enb && data.enb > 0 ? String(data.enb) : "";
+    const cachedCell = activeEnb ? enbToCellCache[activeEnb] : null;
+    let resolvedBt = cachedCell?.btId || "";
+
+    markerElements.forEach(item => {
+        const stationCode = (item.data.btId || "").replace(/\D/g, "");
+        const stationEnbs = item.data.enbs || [];
+
+        // 1. Dopasowanie po numerze BT lub liście eNB
+        const idMatch = activeEnb && (
+            stationEnbs.includes(activeEnb) ||
+            (stationCode && stationCode === activeEnb) ||
+            (resolvedBt && item.data.btId === resolvedBt)
+        );
+
+        // 2. Dopasowanie po dokładnych współrzędnych masztu (< 0.15 km = 150 m)
+        const geoMatch = cachedCell && !isNaN(cachedCell.lat) && !isNaN(cachedCell.lon) &&
+            getDistance(item.data.lat, item.data.lon, cachedCell.lat, cachedCell.lon) < 0.15;
+
+        const isConfirmedStation = Boolean(idMatch || geoMatch);
+
+        const opHeader = item.el.querySelector('.bts-op');
+        let liveBadge = item.el.querySelector('.bts-live-radio');
+        if (!liveBadge) {
+            liveBadge = document.createElement('div');
+            liveBadge.className = 'bts-live-radio';
+            liveBadge.style.cssText = 'font-size:11px;color:#ffd700;font-weight:bold;margin-top:3px;';
+            item.el.appendChild(liveBadge);
+        }
+
+        if (isConfirmedStation) {
+            if (item.data.btId) resolvedBt = item.data.btId;
+            item.el.style.borderColor = "#ffd700";
+            item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
+            opHeader.style.color = "#ffd700";
+            opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''} [POŁĄCZONO]`;
+            liveBadge.textContent = `${bandLabel} | eNB:${activeEnb} | PCI:${data.pci} | ${data.rsrp} dBm`;
+            liveBadge.style.display = 'block';
+        } else {
+            item.el.style.borderColor = "#009900";
+            item.el.style.boxShadow = "none";
+            opHeader.style.color = "#4dff4d";
+            opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''}`;
+            liveBadge.style.display = 'none';
+        }
+    });
+
+    if (activeEnb && enbToCellCache[activeEnb] === undefined) {
+        resolveCellFromEnb(activeEnb);
+    }
+
+    const idLabel = resolvedBt ? `${resolvedBt} (eNB:${activeEnb})` : (activeEnb ? `eNB:${activeEnb}` : "");
+    const idText = idLabel ? ` | ${idLabel}` : '';
+    const mod = estimateModulation(data);
+    const modText = mod ? ` | ${mod}` : '';
+    const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi}` : '';
+    radioHud.textContent = `${bandLabel}${idText}${modText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
+};
 function estimateModulation(data) {
     if (data.cqi !== undefined && data.cqi >= 0 && data.cqi <= 15) {
         if (data.cqi >= 12) return "~256QAM (CQI:" + data.cqi + ")";
@@ -323,48 +384,4 @@ function estimateModulation(data) {
     }
     return "";
 }
-
-window.onAndroidRadioData = function(data) {
-    if (!data || !data.tech) return;
-    const bandLabel = getBandName(data);
-    const activeEnb = data.enb && data.enb > 0 ? String(data.enb) : "";
-
-    let resolvedBt = activeEnb ? (enbToBtCache[activeEnb] || "") : "";
-
-    markerElements.forEach(item => {
-        const stationCode = (item.data.btId || "").replace(/\D/g, "");
-        const stationEnbs = item.data.enbs || [];
-        const isMatch = activeEnb && (
-            stationEnbs.includes(activeEnb) ||
-            (stationCode && stationCode === activeEnb) ||
-            (resolvedBt && item.data.btId === resolvedBt)
-        );
-
-        const opHeader = item.el.querySelector('.bts-op');
-        if (isMatch) {
-            if (item.data.btId) resolvedBt = item.data.btId;
-            item.el.style.borderColor = "#ffd700";
-            item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
-            opHeader.style.color = "#ffd700";
-            opHeader.textContent = `Plus ${item.data.btId || resolvedBt} [POŁĄCZONO]`;
-        } else {
-            item.el.style.borderColor = "#009900";
-            item.el.style.boxShadow = "none";
-            opHeader.style.color = "#4dff4d";
-            opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''}`;
-        }
-    });
-
-    if (activeEnb && !resolvedBt && enbToBtCache[activeEnb] === undefined) {
-        resolveBtFromEnb(activeEnb);
-    }
-
-    const idLabel = resolvedBt ? resolvedBt : (activeEnb ? `eNB: ${activeEnb}` : "");
-    const idText = idLabel ? ` | ${idLabel}` : '';
-    const mod = estimateModulation(data);
-    const modText = mod ? ` | ${mod}` : '';
-    const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi}` : '';
-    radioHud.textContent = `${bandLabel}${idText}${modText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
-};
-
 
