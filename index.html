@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>BTSinTheCam - Powiat Olsztyński</title>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; font-family: sans-serif; color: white; }
+        #camera { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+        #ar-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+        #hud { position: fixed; top: 10px; left: 10px; right: 10px; z-index: 3; background: rgba(0, 0, 0, 0.75); padding: 10px; border-radius: 8px; font-size: 13px; }
+        #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 3; pointer-events: none; text-align: center; }
+        #crosshair-line { width: 2px; height: 60px; background: rgba(0, 255, 204, 0.85); margin: 0 auto; box-shadow: 0 0 6px #00ffcc; }
+        #crosshair-dot { width: 14px; height: 14px; border: 2px solid #00ffcc; border-radius: 50%; margin: -37px auto 23px auto; }
+        #azimuth-badge { background: rgba(0, 0, 0, 0.85); border: 1px solid #00ffcc; color: #00ffcc; padding: 4px 10px; border-radius: 12px; font-weight: bold; font-size: 16px; display: inline-block; margin-top: 6px; letter-spacing: 1px; }
+        #start-btn { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4; padding: 15px 25px; font-size: 16px; font-weight: bold; background: #007bff; color: white; border: none; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 15px rgba(0,123,255,0.5); }
+        .bts-marker { position: absolute; top: 0; left: 0; will-change: transform; background: rgba(0, 0, 0, 0.85); border: 2px solid #00ffcc; border-radius: 8px; padding: 6px 10px; text-align: center; white-space: nowrap; display: none; }
+        .bts-op { font-weight: bold; font-size: 14px; }
+        .bts-dist { font-size: 12px; color: #00ffcc; }
+        .bts-info { font-size: 10px; color: #ccc; }
+        .op-Play { border-color: #8a2be2; } .op-Orange { border-color: #ff7900; }
+        .op-TMobile { border-color: #e20074; } .op-Plus { border-color: #009900; }
+    </style>
+</head>
+<body>
+
+<button id="start-btn">Uruchom BTSinTheCam</button>
+<video id="camera" autoplay playsinline></video>
+<div id="ar-overlay"></div>
+
+<div id="crosshair" style="display: none;">
+    <div id="crosshair-line"></div>
+    <div id="crosshair-dot"></div>
+    <div id="azimuth-badge">0° N</div>
+</div>
+
+<div id="hud">
+    <div><strong>Status:</strong> <span id="status">Gotowy</span></div>
+    <div><strong>GPS:</strong> <span id="gps">Brak</span> | <strong>Stacje do 5 km:</strong> <span id="count">0</span></div>
+    <div><strong>Czujnik:</strong> <span id="sensor-info">Oczekiwanie...</span></div>
+</div>
+
+<script src="stacje.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
