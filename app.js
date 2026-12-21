@@ -299,17 +299,29 @@ function getBandName(data) {
 const enbToCellCache = {};
 const pendingEnbLookups = new Set();
 
-async function resolveCellFromEnb(enb) {
-    if (!enb || enbToCellCache[enb] !== undefined || pendingEnbLookups.has(enb)) return;
-    pendingEnbLookups.add(enb);
+async function resolveCellFromEnb(data) {
+    const enb = data.enb && data.enb > 0 ? String(data.enb) : "";
+    if (!enb || userLat === null || userLon === null) return;
+    const cacheKey = `${enb}_${data.pci || ""}`;
+    if (enbToCellCache[cacheKey] !== undefined || pendingEnbLookups.has(cacheKey)) return;
+
+    pendingEnbLookups.add(cacheKey);
     try {
-        const res = await fetch(`${WORKER_URL}?enb=${enb}`);
+        const params = new URLSearchParams({
+            enb: enb,
+            pci: data.pci !== undefined && data.pci !== 2147483647 ? String(data.pci) : "",
+            earfcn: data.earfcn ? String(data.earfcn) : "",
+            lat: String(userLat),
+            lon: String(userLon)
+        });
+        const res = await fetch(`${WORKER_URL}?${params.toString()}`);
         const json = await res.json();
+        enbToCellCache[cacheKey] = json || null;
         enbToCellCache[enb] = json || null;
     } catch (e) {
-        enbToCellCache[enb] = null;
+        enbToCellCache[cacheKey] = null;
     } finally {
-        pendingEnbLookups.delete(enb);
+        pendingEnbLookups.delete(cacheKey);
     }
 }
 
@@ -363,9 +375,10 @@ window.onAndroidRadioData = function(data) {
         }
     });
 
-    if (activeEnb && enbToCellCache[activeEnb] === undefined) {
-        resolveCellFromEnb(activeEnb);
+    if (activeEnb && userLat !== null && enbToCellCache[`${activeEnb}_${data.pci || ""}`] === undefined) {
+        resolveCellFromEnb(data);
     }
+
 
     const idLabel = resolvedBt ? `${resolvedBt} (eNB:${activeEnb})` : (activeEnb ? `eNB:${activeEnb}` : "");
     const idText = idLabel ? ` | ${idLabel}` : '';
