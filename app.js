@@ -318,4 +318,23 @@ window.onAndroidRadioData = function(data) {
     const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi}` : '';
     radioHud.textContent = `${bandLabel}${btText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
 };
+function estimateModulation(data) {
+    // 1. Jeśli modem raportuje prawidłowy CQI (0..15)
+    if (data.cqi !== undefined && data.cqi >= 0 && data.cqi <= 15) {
+        if (data.cqi >= 12) return "~256QAM (CQI:" + data.cqi + ")";
+        if (data.cqi >= 10) return "~64QAM (CQI:" + data.cqi + ")";
+        if (data.cqi >= 7) return "~16QAM (CQI:" + data.cqi + ")";
+        return "~QPSK (CQI:" + data.cqi + ")";
+    }
+    // 2. Fallback: szacowanie na podstawie SNR (gdy CQI jest niedostępne)
+    if (data.snr !== undefined && data.snr !== 2147483647) {
+        // W Androidzie RSSNR jest czasem podawany w 0.1 dB (np. 180 = 18.0 dB) lub w pełnych dB
+        const snrDb = Math.abs(data.snr) > 50 ? data.snr / 10 : data.snr;
+        if (snrDb >= 20) return "~256QAM";
+        if (snrDb >= 13) return "~64QAM";
+        if (snrDb >= 5) return "~16QAM";
+        return "~QPSK";
+    }
+    return "";
+}
 
