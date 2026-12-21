@@ -290,45 +290,31 @@ function getBandName(data) {
     return data.tech || "";
 }
 
-window.onAndroidRadioData = function(data) {
-    if (!data || !data.tech) return;
-    const bandLabel = getBandName(data);
-    const activeEnb = data.enb && data.enb > 0 ? String(data.enb) : "";
-    
-    // Szuka dopasowanej stacji BT w pobliżu, aby wyświetlić jej nazwę/numer BT na złotym pasku
-        let matchedBt = activeEnb ? `eNB: ${activeEnb}` : "";
-    markerElements.forEach(item => {
-        const stationCode = (item.data.btId || "").replace(/\D/g, "");
-        const opHeader = item.el.querySelector('.bts-op');
-        if (activeEnb && stationCode && activeEnb === stationCode) {
-            matchedBt = `${item.data.btId} (eNB: ${activeEnb})`;
-            item.el.style.borderColor = "#ffd700";
-            item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
-            opHeader.style.color = "#ffd700";
-            opHeader.textContent = `Plus ${item.data.btId} [POŁĄCZONO]`;
-        } else {
-            item.el.style.borderColor = "#009900";
-            item.el.style.boxShadow = "none";
-            opHeader.style.color = "#4dff4d";
-            opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''}`;
-        }
-    });
+const enbToBtCache = {};
+const pendingEnbLookups = new Set();
 
-    const btText = matchedBt ? ` | ${matchedBt}` : '';
-    const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi}` : '';
-    radioHud.textContent = `${bandLabel}${btText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
-};
+async function resolveBtFromEnb(enb) {
+    if (!enb || enbToBtCache[enb] !== undefined || pendingEnbLookups.has(enb)) return;
+    pendingEnbLookups.add(enb);
+    try {
+        const res = await fetch(`${WORKER_URL}?enb=${enb}`);
+        const json = await res.json();
+        enbToBtCache[enb] = json.btId || null;
+    } catch (e) {
+        enbToBtCache[enb] = null;
+    } finally {
+        pendingEnbLookups.delete(enb);
+    }
+}
+
 function estimateModulation(data) {
-    // 1. Jeśli modem raportuje prawidłowy CQI (0..15)
     if (data.cqi !== undefined && data.cqi >= 0 && data.cqi <= 15) {
         if (data.cqi >= 12) return "~256QAM (CQI:" + data.cqi + ")";
         if (data.cqi >= 10) return "~64QAM (CQI:" + data.cqi + ")";
         if (data.cqi >= 7) return "~16QAM (CQI:" + data.cqi + ")";
         return "~QPSK (CQI:" + data.cqi + ")";
     }
-    // 2. Fallback: szacowanie na podstawie SNR (gdy CQI jest niedostępne)
     if (data.snr !== undefined && data.snr !== 2147483647) {
-        // W Androidzie RSSNR jest czasem podawany w 0.1 dB (np. 180 = 18.0 dB) lub w pełnych dB
         const snrDb = Math.abs(data.snr) > 50 ? data.snr / 10 : data.snr;
         if (snrDb >= 20) return "~256QAM";
         if (snrDb >= 13) return "~64QAM";
@@ -337,4 +323,48 @@ function estimateModulation(data) {
     }
     return "";
 }
+
+window.onAndroidRadioData = function(data) {
+    if (!data || !data.tech) return;
+    const bandLabel = getBandName(data);
+    const activeEnb = data.enb && data.enb > 0 ? String(data.enb) : "";
+
+    let resolvedBt = activeEnb ? (enbToBtCache[activeEnb] || "") : "";
+
+    markerElements.forEach(item => {
+        const stationCode = (item.data.btId || "").replace(/\D/g, "");
+        const stationEnbs = item.data.enbs || [];
+        const isMatch = activeEnb && (
+            stationEnbs.includes(activeEnb) ||
+            (stationCode && stationCode === activeEnb) ||
+            (resolvedBt && item.data.btId === resolvedBt)
+        );
+
+        const opHeader = item.el.querySelector('.bts-op');
+        if (isMatch) {
+            if (item.data.btId) resolvedBt = item.data.btId;
+            item.el.style.borderColor = "#ffd700";
+            item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
+            opHeader.style.color = "#ffd700";
+            opHeader.textContent = `Plus ${item.data.btId || resolvedBt} [POŁĄCZONO]`;
+        } else {
+            item.el.style.borderColor = "#009900";
+            item.el.style.boxShadow = "none";
+            opHeader.style.color = "#4dff4d";
+            opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''}`;
+        }
+    });
+
+    if (activeEnb && !resolvedBt && enbToBtCache[activeEnb] === undefined) {
+        resolveBtFromEnb(activeEnb);
+    }
+
+    const idLabel = resolvedBt ? resolvedBt : (activeEnb ? `eNB: ${activeEnb}` : "");
+    const idText = idLabel ? ` | ${idLabel}` : '';
+    const mod = estimateModulation(data);
+    const modText = mod ? ` | ${mod}` : '';
+    const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi}` : '';
+    radioHud.textContent = `${bandLabel}${idText}${modText} | PCI: ${data.pci} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
+};
+
 
