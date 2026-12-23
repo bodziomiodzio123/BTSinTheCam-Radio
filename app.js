@@ -57,7 +57,6 @@ radiusSlider.addEventListener('input', (e) => {
     maxDistKm = parseFloat(e.target.value);
     radiusVal.textContent = `${maxDistKm} km`;
 
-    // Bezpieczna aktualizacja etykiety bez zrywania referencji do elementów GPS i licznika
     const currentGps = document.getElementById('gps');
     const currentCount = document.getElementById('count');
     const hudLabel = currentCount?.parentElement;
@@ -68,7 +67,6 @@ radiusSlider.addEventListener('input', (e) => {
         hudLabel.innerHTML = `<strong>GPS:</strong> <span id="gps">${gpsText}</span> | <strong>Stacje do ${maxDistKm} km:</strong> <span id="count">${countText}</span>`;
     }
 
-    // Jeśli zwiększono zasięg ponad to, co pobrano z Workera, pobieramy większy promień po 0.5s
     if (maxDistKm > fetchedRadiusKm && userLat !== null) {
         clearTimeout(radiusFetchTimer);
         radiusFetchTimer = setTimeout(() => updateBtsBtn.click(), 500);
@@ -99,7 +97,6 @@ updateBtsBtn.addEventListener('click', async () => {
             newStations.forEach(s => {
                 const k = s.btId || `${s.lat}_${s.lon}`;
                 const existing = map.get(k);
-                // Zachowujemy bogatszą tablicę enbs z lokalnego pliku CLF/UKE, jeśli Worker jej nie ma
                 if (existing && existing.enbs && (!s.enbs || s.enbs.length === 0)) {
                     s.enbs = existing.enbs;
                 }
@@ -128,7 +125,6 @@ function initMarkers() {
     lastInitLat = userLat;
     lastInitLon = userLon;
 
-    // Filtrujemy tylko stacje Plusa w promieniu 15 km od GPS (zapewnia 60 FPS przy 8999 stacjach w bazie)
     const nearbyPlus = db.filter(bts => {
         if (!bts.op || !bts.op.toLowerCase().includes('plus')) return false;
         return getDistance(userLat, userLon, bts.lat, bts.lon) <= 15.0;
@@ -181,7 +177,6 @@ startBtn.addEventListener('click', async () => {
                 initMarkers();
                 updateBtsBtn.click();
             } else if (lastInitLat !== null && getDistance(userLat, userLon, lastInitLat, lastInitLon) > 3.0) {
-                // Przeładowanie pobliskich markerów po przemieszczeniu się o ponad 3 km
                 initMarkers();
             }
         }, err => {
@@ -243,209 +238,222 @@ function startSensors() {
 function fallbackCompass() {
     sensorInfoEl.textContent = "Tryb zapasowy";
     window.addEventListener('deviceorientationabsolute', (e) => {
-if (e.alpha !== null) pushHeadingSample((360 - e.alpha) % 360);
-}, true);
-window.addEventListener('deviceorientation', (e) => {
-if (e.webkitCompassHeading) pushHeadingSample(e.webkitCompassHeading);
-else if (e.alpha !== null && e.absolute) pushHeadingSample((360 - e.alpha) % 360);
-}, true);
+        if (e.alpha !== null) pushHeadingSample((360 - e.alpha) % 360);
+    }, true);
+    window.addEventListener('deviceorientation', (e) => {
+        if (e.webkitCompassHeading) pushHeadingSample(e.webkitCompassHeading);
+        else if (e.alpha !== null && e.absolute) pushHeadingSample((360 - e.alpha) % 360);
+    }, true);
 }
+
 function getCardinalDirection(deg) {
-const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-return dirs[Math.round(deg / 45) % 8];
+    const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    return dirs[Math.round(deg / 45) % 8];
 }
+
 function getDistance(lat1, lon1, lat2, lon2) {
-const R = 6371, p = Math.PI / 180;
-const a = Math.sin((lat2 - lat1) * p / 2) ** 2 + Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin((lon2 - lon1) * p / 2) ** 2;
-return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const R = 6371, p = Math.PI / 180;
+    const a = Math.sin((lat2 - lat1) * p / 2) ** 2 + Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin((lon2 - lon1) * p / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+
 function getBearing(lat1, lon1, lat2, lon2) {
-const p = Math.PI / 180, dLon = (lon2 - lon1) * p;
-const y = Math.sin(dLon) * Math.cos(lat2 * p);
-const x = Math.cos(lat1 * p) * Math.sin(lat2 * p) - Math.sin(lat1 * p) * Math.cos(lat2 * p) * Math.cos(dLon);
-return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    const p = Math.PI / 180, dLon = (lon2 - lon1) * p;
+    const y = Math.sin(dLon) * Math.cos(lat2 * p);
+    const x = Math.cos(lat1 * p) * Math.sin(lat2 * p) - Math.sin(lat1 * p) * Math.cos(lat2 * p) * Math.cos(dLon);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
 }
+
 function renderLoop() {
-const target = getFilteredTargetHeading();
-if (target !== null) {
-if (smoothHeading === null) {
-smoothHeading = target;
-anchorHeading = target;
-} else {
-smoothHeading = (smoothHeading + angleDiff(target, smoothHeading) * SMOOTH_FACTOR + 360) % 360;
-const diffFromAnchor = angleDiff(smoothHeading, anchorHeading);
-if (Math.abs(diffFromAnchor) > LOCK_THRESHOLD) {
-const excess = diffFromAnchor - Math.sign(diffFromAnchor) * LOCK_THRESHOLD;
-anchorHeading = (anchorHeading + excess + 360) % 360;
-}
-}
-    const finalHeading = (anchorHeading + manualOffset + 360) % 360;
-const displayDeg = Math.round(finalHeading) % 360;
-azimuthBadge.textContent = ${displayDeg}° ${getCardinalDirection(displayDeg)};
-if (userLat !== null && markerElements.length > 0) {
-let count = 0;
-let visibleBearings = [];
-const screenW = window.innerWidth;
-const screenH = window.innerHeight;
-markerElements.forEach(item => {
-const dist = getDistance(userLat, userLon, item.data.lat, item.data.lon);
-if (dist <= maxDistKm) {
-count++;
-const bearing = getBearing(userLat, userLon, item.data.lat, item.data.lon);
-const diff = angleDiff(bearing, finalHeading);
-const enterLimit = (FOV / 2) + 3;
-const exitLimit = (FOV / 2) + 10;
-const shouldShow = item.visible ? (Math.abs(diff) <= exitLimit) : (Math.abs(diff) <= enterLimit);
-if (shouldShow) {
-item.visible = true;
-let stackIndex = visibleBearings.filter(b => Math.abs(b - bearing) < 4).length;
-visibleBearings.push(bearing);
-const xPx = (0.5 + (diff / FOV)) * screenW;
-const baseYPx = (0.46 - (dist / maxDistKm) * 0.12) * screenH;
-const yPx = baseYPx + (stackIndex * 68);
-item.distEl.textContent = ${dist.toFixed(2)} km (${Math.round(bearing)}°);
-item.el.style.opacity = '1';
-item.el.style.transform = translate3d(${xPx.toFixed(1)}px, ${yPx.toFixed(1)}px, 0) translate(-50%, -50%);
-} else {
-item.visible = false;
-item.el.style.opacity = '0';
-}
-} else {
-item.visible = false;
-item.el.style.opacity = '0';
-}
-});
-const currentCountEl = document.getElementById('count');
-if (currentCountEl) currentCountEl.textContent = count;
-}
-}
+    const target = getFilteredTargetHeading();
+    if (target !== null) {
+        if (smoothHeading === null) {
+            smoothHeading = target;
+            anchorHeading = target;
+        } else {
+            smoothHeading = (smoothHeading + angleDiff(target, smoothHeading) * SMOOTH_FACTOR + 360) % 360;
+            const diffFromAnchor = angleDiff(smoothHeading, anchorHeading);
+            if (Math.abs(diffFromAnchor) > LOCK_THRESHOLD) {
+                const excess = diffFromAnchor - Math.sign(diffFromAnchor) * LOCK_THRESHOLD;
+                anchorHeading = (anchorHeading + excess + 360) % 360;
+            }
+        }
+
+        const finalHeading = (anchorHeading + manualOffset + 360) % 360;
+        const displayDeg = Math.round(finalHeading) % 360;
+        azimuthBadge.textContent = `${displayDeg}° ${getCardinalDirection(displayDeg)}`;
+
+        if (userLat !== null && markerElements.length > 0) {
+            let count = 0;
+            let visibleBearings = [];
+            const screenW = window.innerWidth;
+            const screenH = window.innerHeight;
+
+            markerElements.forEach(item => {
+                const dist = getDistance(userLat, userLon, item.data.lat, item.data.lon);
+                if (dist <= maxDistKm) {
+                    count++;
+                    const bearing = getBearing(userLat, userLon, item.data.lat, item.data.lon);
+                    const diff = angleDiff(bearing, finalHeading);
+                    const enterLimit = (FOV / 2) + 3;
+                    const exitLimit = (FOV / 2) + 10;
+                    const shouldShow = item.visible ? (Math.abs(diff) <= exitLimit) : (Math.abs(diff) <= enterLimit);
+
+                    if (shouldShow) {
+                        item.visible = true;
+                        let stackIndex = visibleBearings.filter(b => Math.abs(b - bearing) < 4).length;
+                        visibleBearings.push(bearing);
+                        const xPx = (0.5 + (diff / FOV)) * screenW;
+                        const baseYPx = (0.46 - (dist / maxDistKm) * 0.12) * screenH;
+                        const yPx = baseYPx + (stackIndex * 68);
+                        item.distEl.textContent = `${dist.toFixed(2)} km (${Math.round(bearing)}°)`;
+                        item.el.style.opacity = '1';
+                        item.el.style.transform = `translate3d(${xPx.toFixed(1)}px, ${yPx.toFixed(1)}px, 0) translate(-50%, -50%)`;
+                    } else {
+                        item.visible = false;
+                        item.el.style.opacity = '0';
+                    }
+                } else {
+                    item.visible = false;
+                    item.el.style.opacity = '0';
+                }
+            });
+            const currentCountEl = document.getElementById('count');
+            if (currentCountEl) currentCountEl.textContent = count;
+        }
+    }
     requestAnimationFrame(renderLoop);
 }
+
 const radioHud = document.createElement('div');
 radioHud.style.cssText = 'margin-top:6px;padding-top:6px;border-top:1px solid #555;color:#ffd700;font-weight:bold;font-size:12px;';
 radioHud.textContent = 'Modem: Oczekiwanie na dane z Androida...';
 document.getElementById('hud').appendChild(radioHud);
+
 function getBandName(data) {
-if (data.tech && data.tech.includes("LTE") && data.earfcn && data.earfcn > 0) {
-const e = data.earfcn;
-if (e >= 0 && e <= 599) return "LTE2100";
-if (e >= 1200 && e <= 1949) return "LTE1800";
-if (e >= 2750 && e <= 3449) return "LTE2600";
-if (e >= 3450 && e <= 3799) return "LTE900";
-if (e >= 6150 && e <= 6449) return "LTE800";
-if (e >= 37750 && e <= 38249) return "LTE2600 TDD";
-return LTE (CH:${e});
+    if (data.tech && data.tech.includes("LTE") && data.earfcn && data.earfcn > 0) {
+        const e = data.earfcn;
+        if (e >= 0 && e <= 599) return "LTE2100";
+        if (e >= 1200 && e <= 1949) return "LTE1800";
+        if (e >= 2750 && e <= 3449) return "LTE2600";
+        if (e >= 3450 && e <= 3799) return "LTE900";
+        if (e >= 6150 && e <= 6449) return "LTE800";
+        if (e >= 37750 && e <= 38249) return "LTE2600 TDD";
+        return `LTE (CH:${e})`;
+    }
+    if (data.tech && data.tech.includes("5G") && data.nrarfcn && data.nrarfcn > 0) {
+        const n = data.nrarfcn;
+        if (n >= 499200 && n <= 537999) return "5G N41 (2600)";
+        if (n >= 422000 && n <= 434000) return "5G N1 (2100)";
+        if (n >= 620000 && n <= 680000) return "5G N78 (3500)";
+        return `5G (CH:${n})`;
+    }
+    return data.tech || "";
 }
-if (data.tech && data.tech.includes("5G") && data.nrarfcn && data.nrarfcn > 0) {
-const n = data.nrarfcn;
-if (n >= 499200 && n <= 537999) return "5G N41 (2600)";
-if (n >= 422000 && n <= 434000) return "5G N1 (2100)";
-if (n >= 620000 && n <= 680000) return "5G N78 (3500)";
-return 5G (CH:${n});
-}
-return data.tech || "";
-}
+
 const enbToCellCache = {};
 const pendingEnbLookups = new Set();
-async function resolveCellFromEnb(data) {
-const enb = data.enb && data.enb > 0 ? String(data.enb) : "";
-if (!enb || userLat === null || userLon === null) return;
-const cacheKey = ${enb}_${data.pci || ""};
-if (enbToCellCache[cacheKey] !== undefined || pendingEnbLookups.has(cacheKey)) return;
-pendingEnbLookups.add(cacheKey);
-try {
-const params = new URLSearchParams({
-enb: enb,
-pci: data.pci !== undefined && data.pci !== 2147483647 ? String(data.pci) : "",
-earfcn: data.earfcn ? String(data.earfcn) : "",
-lat: String(userLat),
-lon: String(userLon)
-});
-const res = await fetch(${WORKER_URL}?${params.toString()});
-const json = await res.json();
-enbToCellCache[cacheKey] = json || null;
-enbToCellCache[enb] = json || null;
-} catch (e) {
-enbToCellCache[cacheKey] = null;
-} finally {
-pendingEnbLookups.delete(cacheKey);
-}
-}
-window.onAndroidRadioData = function(data) {
-if (!data || !data.tech) return;
-const bandLabel = getBandName(data);
-const activeEnb = data.enb && data.enb > 0 ? String(data.enb) : "";
-const cachedCell = activeEnb ? enbToCellCache[activeEnb] : null;
-let resolvedBt = cachedCell?.btId || "";
-markerElements.forEach(item => {
-const stationCode = (item.data.btId || "").replace(/\D/g, "");
-const stationEnbs = item.data.enbs || [];
-// 1. Dopasowanie po numerze BT lub liście eNB z bts_database.js
-const idMatch = activeEnb && (
-stationEnbs.includes(activeEnb) ||
-(stationCode && stationCode === activeEnb) ||
-(resolvedBt && item.data.btId === resolvedBt)
-);
-// 2. Dopasowanie po dokładnych współrzędnych masztu (< 0.15 km = 150 m)
-const geoMatch = cachedCell && !isNaN(cachedCell.lat) && !isNaN(cachedCell.lon) &&
-getDistance(item.data.lat, item.data.lon, cachedCell.lat, cachedCell.lon) < 0.15;
-const isConfirmedStation = Boolean(idMatch || geoMatch);
-const opHeader = item.el.querySelector('.bts-op');
-let liveBadge = item.el.querySelector('.bts-live-radio');
-if (!liveBadge) {
-liveBadge = document.createElement('div');
-liveBadge.className = 'bts-live-radio';
-liveBadge.style.cssText = 'font-size:11px;color:#ffd700;font-weight:bold;margin-top:3px;';
-item.el.appendChild(liveBadge);
-}
-if (isConfirmedStation) {
-if (item.data.btId) resolvedBt = item.data.btId;
-item.el.style.borderColor = "#ffd700";
-item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
-opHeader.style.color = "#ffd700";
-opHeader.textContent = Plus${item.data.btId ? ' ' + item.data.btId : ''} [POŁĄCZONO];
-liveBadge.textContent = ${bandLabel} | eNB:${activeEnb} | PCI:${data.pci} | ${data.rsrp} dBm;
-liveBadge.style.display = 'block';
-} else {
-item.el.style.borderColor = "#009900";
-item.el.style.boxShadow = "none";
-opHeader.style.color = "#4dff4d";
-opHeader.textContent = Plus${item.data.btId ? ' ' + item.data.btId : ''};
-liveBadge.style.display = 'none';
-}
-});
-if (activeEnb && userLat !== null && enbToCellCache[${activeEnb}_${data.pci || ""}] === undefined) {
-resolveCellFromEnb(data);
-}
-const idLabel = resolvedBt ? ${resolvedBt} (eNB:${activeEnb}) : (activeEnb ? eNB:${activeEnb} : "");
-const idText = idLabel ?  | ${idLabel} : '';
-const mod = estimateModulation(data);
-const modText = mod ?  | ${mod} : '';
-const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ?  | RSSI: ${data.rssi} : '';
-const pciText = (data.pci !== undefined && data.pci !== 2147483647 && data.pci >= 0) ?  | PCI: ${data.pci} : '';
-radioHud.textContent = ${bandLabel}${pciText}${idText}${modText} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB;
-};
-function estimateModulation(data) {
-if (data.cqi !== undefined && data.cqi >= 0 && data.cqi <= 15) {
-if (data.cqi >= 12) return "~256QAM (CQI:" + data.cqi + ")";
-if (data.cqi >= 10) return "~64QAM (CQI:" + data.cqi + ")";
-if (data.cqi >= 7) return "~16QAM (CQI:" + data.cqi + ")";
-return "~QPSK (CQI:" + data.cqi + ")";
-}
-if (data.snr !== undefined && data.snr !== 2147483647) {
-const snrDb = Math.abs(data.snr) > 50 ? data.snr / 10 : data.snr;
-if (snrDb >= 20) return "~256QAM";
-if (snrDb >= 13) return "~64QAM";
-if (snrDb >= 5) return "~16QAM";
-return "~QPSK";
-}
-return "";
-}
-### Przypomnienie o kolejności w `index.html`:
-Upewnij się, że w pliku HTML skrypt `bts_database.js` jest ładowany **przed** tym plikiem:
-```html
-<script src="bts_database.js"></script>
-<script src="app.js"></script>
 
-    
-    
+async function resolveCellFromEnb(data) {
+    const enb = data.enb && data.enb > 0 ? String(data.enb) : "";
+    if (!enb || userLat === null || userLon === null) return;
+    const cacheKey = `${enb}_${data.pci || ""}`;
+    if (enbToCellCache[cacheKey] !== undefined || pendingEnbLookups.has(cacheKey)) return;
+
+    pendingEnbLookups.add(cacheKey);
+    try {
+        const params = new URLSearchParams({
+            enb: enb,
+            pci: data.pci !== undefined && data.pci !== 2147483647 ? String(data.pci) : "",
+            earfcn: data.earfcn ? String(data.earfcn) : "",
+            lat: String(userLat),
+            lon: String(userLon)
+        });
+        const res = await fetch(`${WORKER_URL}?${params.toString()}`);
+        const json = await res.json();
+        enbToCellCache[cacheKey] = json || null;
+        enbToCellCache[enb] = json || null;
+    } catch (e) {
+        enbToCellCache[cacheKey] = null;
+    } finally {
+        pendingEnbLookups.delete(cacheKey);
+    }
+}
+
+window.onAndroidRadioData = function(data) {
+    if (!data || !data.tech) return;
+    const bandLabel = getBandName(data);
+    const activeEnb = data.enb && data.enb > 0 ? String(data.enb) : "";
+    const cachedCell = activeEnb ? enbToCellCache[activeEnb] : null;
+    let resolvedBt = cachedCell?.btId || "";
+
+    markerElements.forEach(item => {
+        const stationCode = (item.data.btId || "").replace(/\D/g, "");
+        const stationEnbs = item.data.enbs || [];
+
+        const idMatch = activeEnb && (
+            stationEnbs.includes(activeEnb) ||
+            (stationCode && stationCode === activeEnb) ||
+            (resolvedBt && item.data.btId === resolvedBt)
+        );
+
+        const geoMatch = cachedCell && !isNaN(cachedCell.lat) && !isNaN(cachedCell.lon) &&
+            getDistance(item.data.lat, item.data.lon, cachedCell.lat, cachedCell.lon) < 0.15;
+
+        const isConfirmedStation = Boolean(idMatch || geoMatch);
+
+        const opHeader = item.el.querySelector('.bts-op');
+        let liveBadge = item.el.querySelector('.bts-live-radio');
+        if (!liveBadge) {
+            liveBadge = document.createElement('div');
+            liveBadge.className = 'bts-live-radio';
+            liveBadge.style.cssText = 'font-size:11px;color:#ffd700;font-weight:bold;margin-top:3px;';
+            item.el.appendChild(liveBadge);
+        }
+
+        if (isConfirmedStation) {
+            if (item.data.btId) resolvedBt = item.data.btId;
+            item.el.style.borderColor = "#ffd700";
+            item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
+            opHeader.style.color = "#ffd700";
+            opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''} [POŁĄCZONO]`;
+            liveBadge.textContent = `${bandLabel} | eNB:${activeEnb} | PCI:${data.pci} | ${data.rsrp} dBm`;
+            liveBadge.style.display = 'block';
+        } else {
+            item.el.style.borderColor = "#009900";
+            item.el.style.boxShadow = "none";
+            opHeader.style.color = "#4dff4d";
+            opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''}`;
+            liveBadge.style.display = 'none';
+        }
+    });
+
+    if (activeEnb && userLat !== null && enbToCellCache[`${activeEnb}_${data.pci || ""}`] === undefined) {
+        resolveCellFromEnb(data);
+    }
+
+    const idLabel = resolvedBt ? `${resolvedBt} (eNB:${activeEnb})` : (activeEnb ? `eNB:${activeEnb}` : "");
+    const idText = idLabel ? ` | ${idLabel}` : '';
+    const mod = estimateModulation(data);
+    const modText = mod ? ` | ${mod}` : '';
+    const rssiText = (data.rssi && data.rssi !== 2147483647 && data.rssi !== -1) ? ` | RSSI: ${data.rssi}` : '';
+    const pciText = (data.pci !== undefined && data.pci !== 2147483647 && data.pci >= 0) ? ` | PCI: ${data.pci}` : '';
+    radioHud.textContent = `${bandLabel}${pciText}${idText}${modText} | RSRP: ${data.rsrp} dBm | RSRQ: ${data.rsrq} dB${rssiText} | SNR: ${data.snr} dB`;
+};
+
+function estimateModulation(data) {
+    if (data.cqi !== undefined && data.cqi >= 0 && data.cqi <= 15) {
+        if (data.cqi >= 12) return "~256QAM (CQI:" + data.cqi + ")";
+        if (data.cqi >= 10) return "~64QAM (CQI:" + data.cqi + ")";
+        if (data.cqi >= 7) return "~16QAM (CQI:" + data.cqi + ")";
+        return "~QPSK (CQI:" + data.cqi + ")";
+    }
+    if (data.snr !== undefined && data.snr !== 2147483647) {
+        const snrDb = Math.abs(data.snr) > 50 ? data.snr / 10 : data.snr;
+        if (snrDb >= 20) return "~256QAM";
+        if (snrDb >= 13) return "~64QAM";
+        if (snrDb >= 5) return "~16QAM";
+        return "~QPSK";
+    }
+    return "";
+}
