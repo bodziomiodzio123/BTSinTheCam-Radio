@@ -411,8 +411,9 @@ window.onAndroidRadioData = function(data) {
             item.el.appendChild(liveBadge);
         }
 
-        if (isConfirmedStation) {
+             if (isConfirmedStation) {
             if (item.data.btId) resolvedBt = item.data.btId;
+            item.el.style.zIndex = "100"; // Wyciąga aktywny maszt na sam wierzch
             item.el.style.borderColor = "#ffd700";
             item.el.style.boxShadow = "0 0 15px rgba(255, 215, 0, 0.8)";
             opHeader.style.color = "#ffd700";
@@ -420,12 +421,14 @@ window.onAndroidRadioData = function(data) {
             liveBadge.textContent = `${bandLabel} | eNB:${activeEnb} | PCI:${data.pci} | ${data.rsrp} dBm`;
             liveBadge.style.display = 'block';
         } else {
+            item.el.style.zIndex = "1"; // Pozostałe maszty wracają pod spód
             item.el.style.borderColor = "#009900";
             item.el.style.boxShadow = "none";
             opHeader.style.color = "#4dff4d";
             opHeader.textContent = `Plus${item.data.btId ? ' ' + item.data.btId : ''}`;
             liveBadge.style.display = 'none';
         }
+
     });
 
     if (activeEnb && userLat !== null && enbToCellCache[`${activeEnb}_${data.pci || ""}`] === undefined) {
