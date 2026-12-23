@@ -52,20 +52,30 @@ offsetSlider.addEventListener('input', (e) => {
     offsetVal.textContent = `${manualOffset > 0 ? '+' : ''}${manualOffset}°`;
 });
 
+
 let radiusFetchTimer = null;
 radiusSlider.addEventListener('input', (e) => {
     maxDistKm = parseFloat(e.target.value);
     radiusVal.textContent = `${maxDistKm} km`;
-    const hudLabel = document.getElementById('count')?.parentElement;
-    if (hudLabel) {
-        hudLabel.innerHTML = `<strong>GPS:</strong> <span id="gps">${gpsEl.textContent}</span> | <strong>Stacje do ${maxDistKm} km:</strong> <span id="count">${countEl.textContent}</span>`;
+
+    // Bezpieczna aktualizacja etykiety bez zrywania referencji do elementów GPS i licznika
+    const currentGps = document.getElementById('gps');
+    const currentCount = document.getElementById('count');
+    const hudLabel = currentCount?.parentElement;
+
+    if (hudLabel && currentGps && currentCount) {
+        const gpsText = currentGps.textContent;
+        const countText = currentCount.textContent;
+        hudLabel.innerHTML = `<strong>GPS:</strong> <span id="gps">${gpsText}</span> | <strong>Stacje do ${maxDistKm} km:</strong> <span id="count">${countText}</span>`;
     }
+
     // Jeśli zwiększono zasięg ponad to, co pobrano z Workera, pobieramy większy promień po 0.5s
     if (maxDistKm > fetchedRadiusKm && userLat !== null) {
         clearTimeout(radiusFetchTimer);
         radiusFetchTimer = setTimeout(() => updateBtsBtn.click(), 500);
     }
 });
+
 
 resetBufBtn.addEventListener('click', () => {
     headingBuffer = [];
