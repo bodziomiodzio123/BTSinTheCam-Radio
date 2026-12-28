@@ -111,6 +111,7 @@ updateBtsBtn.addEventListener('click', async () => {
   }
   updateBtsBtn.textContent = "Pobierz (GPS)";
 });
+
 function initMarkers() {
   const db = window.btsDatabase || (typeof btsDatabase !== 'undefined' ? btsDatabase : []);
   overlay.innerHTML = '';
@@ -140,6 +141,7 @@ function initMarkers() {
       </div>
     `;
 
+
     const itemObj = {
       data: bts,
       el: m,
@@ -154,12 +156,14 @@ function initMarkers() {
       const details = m.querySelector('.bts-details');
       const willExpand = !itemObj.isExpanded;
 
+      // Zwiń wszystkie dymki i przywróć im domyślny z-index
       markerElements.forEach(other => {
         other.isExpanded = false;
         other.el.querySelector('.bts-details').style.display = 'none';
         other.el.style.zIndex = other.isConnected ? '100' : '1';
       });
 
+      // Jeśli kliknięto nowy dymek, rozwiń go i wyciągnij na sam wierzch
       if (willExpand) {
         itemObj.isExpanded = true;
         details.style.display = 'block';
@@ -172,6 +176,7 @@ function initMarkers() {
   });
 }
 
+// Zamknięcie rozwiniętego dymku po dotknięciu pustego obszaru ekranu
 document.addEventListener('click', () => {
   markerElements.forEach(item => {
     item.isExpanded = false;
@@ -217,6 +222,7 @@ startBtn.addEventListener('click', async () => {
   startSensors();
   requestAnimationFrame(renderLoop);
 });
+
 function angleDiff(a, b) {
   let d = a - b;
   while (d < -180) d += 360;
@@ -243,7 +249,7 @@ function getFilteredTargetHeading() {
   return (Math.atan2(sumY, sumX) * (180 / Math.PI) + 360) % 360;
 }
 
-function startSensors() {
+        function startSensors() {
   if ('AbsoluteOrientationSensor' in window) {
     try {
       const sensor = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: 'device' });
@@ -354,15 +360,11 @@ function renderLoop() {
   }
   requestAnimationFrame(renderLoop);
 }
+
 const radioHud = document.createElement('div');
 radioHud.style.cssText = 'margin-top:6px;padding-top:6px;border-top:1px solid #555;color:#ffd700;font-weight:bold;font-size:12px;';
 radioHud.textContent = 'Modem: Oczekiwanie na dane z Androida...';
 document.getElementById('hud').appendChild(radioHud);
-
-const activeConnBadge = document.createElement('div');
-activeConnBadge.style.cssText = 'position:fixed; top:calc(50% + 28px); left:50%; transform:translateX(-50%); z-index:5; background:rgba(0,0,0,0.8); border:1px solid #ffd700; box-shadow:0 0 10px rgba(255,215,0,0.5); border-radius:6px; padding:3px 8px; text-align:center; pointer-events:none; display:none; line-height:1.2;';
-activeConnBadge.innerHTML = `<div id="conn-band" style="color:#ffd700; font-weight:bold; font-size:11px; white-space:nowrap;"></div><div id="conn-rsrp" style="color:#fff; font-size:10px; white-space:nowrap;"></div>`;
-document.body.appendChild(activeConnBadge);
 
 function getBandName(data) {
   if (data.tech && data.tech.includes("LTE") && data.earfcn && data.earfcn > 0) {
@@ -420,14 +422,6 @@ window.onAndroidRadioData = function(data) {
   const cachedCell = activeEnb ? enbToCellCache[activeEnb] : null;
   let resolvedBt = cachedCell?.btId || "";
 
-  const connBandEl = document.getElementById('conn-band');
-  const connRsrpEl = document.getElementById('conn-rsrp');
-  if (connBandEl && connRsrpEl) {
-    connBandEl.textContent = bandLabel || data.tech;
-    connRsrpEl.textContent = (data.rsrp !== undefined && data.rsrp !== 2147483647) ? `${data.rsrp} dBm` : '';
-    activeConnBadge.style.display = 'block';
-  }
-
   markerElements.forEach(item => {
     const stationCode = (item.data.btId || "").replace(/\D/g, "");
     const stationEnbs = item.data.enbs || [];
@@ -443,6 +437,13 @@ window.onAndroidRadioData = function(data) {
     item.isConnected = isConfirmedStation;
 
     const opHeader = item.el.querySelector('.bts-op');
+    let liveBadge = item.el.querySelector('.bts-live-radio');
+    if (!liveBadge) {
+      liveBadge = document.createElement('div');
+      liveBadge.className = 'bts-live-radio';
+      liveBadge.style.cssText = 'font-size:10px; color:#ffd700; font-weight:bold; margin-top:3px; padding-top:2px; border-top:1px solid rgba(255,215,0,0.3); white-space:nowrap;';
+      item.el.appendChild(liveBadge);
+    }
 
     if (isConfirmedStation) {
       if (item.data.btId) resolvedBt = item.data.btId;
@@ -451,12 +452,15 @@ window.onAndroidRadioData = function(data) {
       item.el.style.boxShadow = "0 0 12px rgba(255, 215, 0, 0.7)";
       opHeader.style.color = "#ffd700";
       opHeader.textContent = `● ${item.data.btId || 'BTS'}`;
+      liveBadge.textContent = `${bandLabel} · ${activeEnb}/${data.pci} · ${data.rsrp}dBm`;
+      liveBadge.style.display = 'block';
     } else {
       if (!item.isExpanded) item.el.style.zIndex = "1";
       item.el.style.borderColor = "#009900";
       item.el.style.boxShadow = "none";
       opHeader.style.color = "#4dff4d";
       opHeader.textContent = `${item.data.btId || 'BTS'}`;
+      liveBadge.style.display = 'none';
     }
   });
 
@@ -483,9 +487,9 @@ function estimateModulation(data) {
   if (data.snr !== undefined && data.snr !== 2147483647) {
     const snrDb = Math.abs(data.snr) > 50 ? data.snr / 10 : data.snr;
     if (snrDb >= 20) return "~256QAM";
-    if (snrDb >= 13) return "~64QAM";
-    if (snrDb >= 5) return "~16QAM";
-    return "~QPSK";
-  }
-  return "";
+if (snrDb >= 13) return "~64QAM";
+if (snrDb >= 5) return "~16QAM";
+return "~QPSK";
+}
+return "";
 }
