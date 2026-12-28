@@ -131,15 +131,16 @@ function initMarkers() {
 
     const codeLabel = bts.btId || 'BTS';
     m.innerHTML = `
-      <div style="display:flex; justify-content:space-between; gap:6px; align-items:center; white-space:nowrap;">
-        <strong class="bts-op">${codeLabel}</strong>
-        <span class="bts-dist" style="font-size:10px; opacity:0.9;"></span>
+      <div style="text-align:center; white-space:nowrap;">
+        <div class="bts-op" style="font-weight:bold;">${codeLabel}</div>
+        <div class="bts-dist" style="font-size:10px; opacity:0.9;"></div>
       </div>
       <div class="bts-details" style="display:none; margin-top:4px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.25); max-width:175px; white-space:normal; text-align:left;">
         <div style="font-size:10px; margin-bottom:2px;">${bts.name}</div>
         <div style="font-size:9px; opacity:0.85;">${bts.bands}</div>
       </div>
     `;
+
 
     const itemObj = {
       data: bts,
