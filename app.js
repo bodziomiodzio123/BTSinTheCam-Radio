@@ -28,14 +28,17 @@ calibBar.innerHTML = `
   <div style="margin-bottom:6px;">
     Korekta: <strong id="offset-val">0°</strong>
     <button id="reset-buf-btn" style="margin-left:6px;padding:4px 8px;background:#007bff;color:#fff;border:none;border-radius:4px;">Kompas</button>
-    <button id="update-bts-btn" style="margin-left:6px;padding:4px 8px;background:#009900;color:#fff;border:none;border-radius:4px;font-weight:bold;">Pobierz (GPS)</button>
   </div>
-  <input type="range" id="offset-slider" min="-180" max="180" value="0" style="width:90%;margin-bottom:6px;">
+  <input type="range" id="offset-slider" min="-180" max="180" value="0" style="width:90%;margin-bottom:8px;">
+  <div style="margin-bottom:6px;">
+    <button id="update-bts-btn" style="padding:5px 12px;background:#009900;color:#fff;border:none;border-radius:4px;font-weight:bold;">Pobierz stacje Plus(wł.GPS)</button>
+  </div>
   <div style="margin-bottom:4px;">
     Zasięg stacji: <strong id="radius-val">5 km</strong>
   </div>
   <input type="range" id="radius-slider" min="2" max="10" step="1" value="5" style="width:90%;">
 `;
+
 document.body.appendChild(calibBar);
 
 const offsetSlider = document.getElementById('offset-slider');
@@ -109,7 +112,7 @@ updateBtsBtn.addEventListener('click', async () => {
     initMarkers();
     statusEl.textContent = "Tryb offline: lokalna baza BTS.";
   }
-  updateBtsBtn.textContent = "Pobierz (GPS)";
+  updateBtsBtn.textContent = "Pobierz stacje Plus(wł.GPS)";
 });
 
 function initMarkers() {
