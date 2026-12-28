@@ -137,7 +137,7 @@ function initMarkers() {
         m.style.opacity = '0';
         m.style.transition = 'opacity 0.25s ease';
         const codeLabel = bts.btId ? ` ${bts.btId}` : '';
-        m.innerHTML = `<div class="bts-op">Plus${codeLabel}</div>
+        m.innerHTML = `<div class="bts-op">${codeLabel}</div>
                        <div class="bts-dist"></div>
                        <div class="bts-info">${bts.name}</div>
                        <div class="bts-info">${bts.bands}</div>`;
