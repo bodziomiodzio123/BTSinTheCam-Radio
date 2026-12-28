@@ -452,7 +452,7 @@ window.onAndroidRadioData = function(data) {
       item.el.style.boxShadow = "0 0 12px rgba(255, 215, 0, 0.7)";
       opHeader.style.color = "#ffd700";
       opHeader.textContent = `● ${item.data.btId || 'BTS'}`;
-      liveBadge.textContent = `${bandLabel} · ${activeEnb}/${data.pci} · ${data.rsrp}dBm`;
+      liveBadge.innerHTML = `<div style="line-height:1.15;">${bandLabel}</div><div style="color:#fff; font-weight:normal; line-height:1.15;">${data.rsrp} dBm</div>`;
       liveBadge.style.display = 'block';
     } else {
       if (!item.isExpanded) item.el.style.zIndex = "1";
